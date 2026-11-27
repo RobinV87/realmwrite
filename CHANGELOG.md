@@ -1,5 +1,10 @@
 # Changelog
 
+## Connected world
+
+- Added realm overviews with linked capitals, associated regions, settlements and latest saved changes.
+- Added navigation between realms, parent and child regions, settlements and capital relationships.
+
 ## Foundation update
 
 - Added versioned storage, read-only recovery for unreadable data, migration from existing browser libraries, and validation before writes.

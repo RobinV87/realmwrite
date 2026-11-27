@@ -7,7 +7,7 @@ const source=readFileSync('app.js','utf8');
 function setup(initial=null){
  const elements=new Map(), events={};
  function element(){return {innerHTML:'',dataset:{},style:{},addEventListener(){},querySelector(){return element()},showModal(){this.open=true},close(){this.open=false}}}
- const doc={body:element(),querySelector:s=>{if(!elements.has(s))elements.set(s,element());return elements.get(s)},addEventListener(){},createElement:element};
+ const doc={body:element(),querySelector:s=>{if(!elements.has(s))elements.set(s,element());return elements.get(s)},addEventListener:(name,fn)=>events['document:'+name]=fn,createElement:element};
  const memory=new Map();if(initial!==null)memory.set('realmwright.browser.v1',initial);
  const localStorage={getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,v)};
  const ctx=vm.createContext({document:doc,window:{addEventListener:(name,fn)=>events[name]=fn},localStorage,navigator:{},crypto:webcrypto,structuredClone,Blob,URL,alert(){},setTimeout:()=>0,clearTimeout,console});
@@ -30,4 +30,34 @@ test('locks serialize concurrent tabs so only the first snapshot commits',async(
 });
 test('storage notifications block saves even if contents later appear unchanged',async()=>{
  const {run,events}=setup();events.storage({key:'realmwright.browser.v1',newValue:'different'});assert.equal(await run(`save(d=>d.worlds.push({id:'a',name:'A'}))`),false);
+});
+const connected=JSON.stringify({worlds:[{id:'w',name:'Home'},{id:'other',name:'Elsewhere'}],realms:[{id:'r',worldId:'w',name:'The Realm',capitalId:'s',modified:'2026-03-01T00:00:00Z'},{id:'r2',worldId:'w',name:'Other Realm',capitalId:'s'},{id:'foreign-r',worldId:'other',name:'Foreign'}],regions:[{id:'p',worldId:'w',name:'Parent',realmId:'r',modified:'2026-02-01T00:00:00Z'},{id:'g',worldId:'w',name:'Child',parentId:'p',realmId:'r',modified:'2026-04-01T00:00:00Z'},{id:'foreign-g',worldId:'other',name:'Foreign Region',realmId:'foreign-r'}],settlements:[{id:'s',worldId:'w',name:'Capital',realmId:'r',regionId:'g',modified:'2026-05-01T00:00:00Z'},{id:'foreign-s',worldId:'other',name:'Foreign Settlement',realmId:'foreign-r'}]});
+test('realm overview derives capital and directly associated entries within its world',()=>{
+ const {run}=setup(connected);run(`current='w'`);assert.equal(run(`relatedFor('realms',data.realms[0]).capital.name`),'Capital');
+ assert.equal(run(`relatedFor('realms',data.realms[0]).regions.map(x=>x.id).join(',')`),'p,g');assert.equal(run(`relatedFor('realms',data.realms[0]).settlements.map(x=>x.id).join(',')`),'s');
+ assert.equal(run(`recentForRealm(data.realms[0],relatedFor('realms',data.realms[0])).map(x=>x.item.id).join(',')`),'s,g,r,p');
+});
+test('region and settlement relationships navigate in both directions, including capital without ownership',()=>{
+ const {run}=setup(connected);run(`current='w'`);
+ assert.equal(run(`relatedFor('regions',data.regions[1]).parent.id`),'p');assert.equal(run(`relatedFor('regions',data.regions[0]).children[0].id`),'g');
+ assert.equal(run(`relatedFor('regions',data.regions[1]).settlements[0].id`),'s');
+ assert.equal(run(`relatedFor('settlements',data.settlements[0]).capitalOf.map(x=>x.id).join(',')`),'r,r2');
+});
+test('empty relationships and omitted dates remain empty; names are escaped in links',()=>{
+ const {run}=setup(connected);run(`current='w'`);assert.equal(run(`relatedFor('realms',data.realms[1]).regions.length`),0);
+ assert.equal(run(`recentForRealm(data.realms[1],relatedFor('realms',data.realms[1])).length`),0);
+ const html=run(`linkRecord('regions',{id:'x"y',name:'<script>bad</script>'})`);assert.match(html,/&lt;script&gt;/);assert.doesNotMatch(html,/<script>/);assert.match(html,/x&quot;y/);
+});
+test('detail navigation keeps a trail without crossing worlds',()=>{
+ const {run}=setup(connected);run(`current='w';openDetail('realms','r');openDetail('regions','g',{push:true})`);
+ assert.equal(run('detailTrail.length'),2);assert.equal(run('detailTrail[0].id'),'r');assert.equal(run('detailTrail[1].id'),'g');
+ run(`openDetail('realms','foreign-r',{push:true})`);assert.equal(run('detailTrail.length'),2);
+});
+test('related buttons open records and return to the previous entry',async()=>{
+ const {run,events}=setup(connected);run(`current='w';openDetail('realms','r')`);
+ const click=async dataset=>events['document:click']({target:{closest:()=>({dataset,matches:()=>false})}});
+ await click({related:'regions',id:'g'});assert.equal(run('detailTrail.at(-1).id'),'g');
+ await click({related:'settlements',id:'s'});assert.equal(run('detailTrail.at(-1).id'),'s');
+ await click({relatedBack:''});assert.equal(run('detailTrail.at(-1).id'),'g');
+ await click({relatedBack:''});assert.equal(run('detailTrail.at(-1).id'),'r');assert.equal(run('detailTrail.length'),1);
 });
