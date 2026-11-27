@@ -16,7 +16,7 @@ function setup(initial=null){
 const good=`({format:'realmwright-world',version:1,world:{id:'w',name:'World'},realms:[{id:'r',worldId:'w',name:'Realm',capitalId:'s'}],regions:[{id:'g',worldId:'w',name:'Region',realmId:'r'}],settlements:[{id:'s',worldId:'w',name:'Town',regionId:'g',realmId:'r'}]})`;
 test('valid backups preserve related records and copies remap every reference',()=>{let {run}=setup();assert.equal(run(`normalizePackage(${good}).world.name`),'World');assert.equal(run(`(()=>{let p=clonePackage(${good}); return p.world.id!=='w' && p.realms[0].worldId===p.world.id && p.settlements[0].regionId===p.regions[0].id && p.realms[0].capitalId===p.settlements[0].id})()`),true)});
 test('rejects cycles, missing references, duplicates and malformed fields',()=>{let {run}=setup();assert.throws(()=>run(`(()=>{let p=${good};p.regions[0].parentId='g';return normalizePackage(p)})()`),/cycle/);assert.throws(()=>run(`(()=>{let p=${good};p.settlements[0].regionId='missing';return normalizePackage(p)})()`),/missing/);assert.throws(()=>run(`(()=>{let p=${good};p.realms[0].id='w';return normalizePackage(p)})()`),/unique/);assert.throws(()=>run(`(()=>{let p=${good};p.world.modified='nope';return normalizePackage(p)})()`),/date/);assert.throws(()=>run(`(()=>{let p=${good};p.world.description={};return normalizePackage(p)})()`),/text field/)});
-test('legacy library migrates on save without losing records',async()=>{const legacy=JSON.stringify({worlds:[{id:'a',name:'A'}],realms:[],regions:[],settlements:[]});const {run,memory}=setup(legacy);assert.equal(run('data.worlds[0].name'),'A');assert.equal(await run(`save(d=>d.worlds.push({id:'b',name:'B'}))`),true);let saved=JSON.parse(memory.get('realmwright.browser.v1'));assert.equal(saved.schemaVersion,3);assert.deepEqual(saved.data.worlds.map(w=>w.name),['A','B'])});
+test('legacy library migrates on save without losing records',async()=>{const legacy=JSON.stringify({worlds:[{id:'a',name:'A'}],realms:[],regions:[],settlements:[]});const {run,memory}=setup(legacy);assert.equal(run('data.worlds[0].name'),'A');assert.equal(await run(`save(d=>d.worlds.push({id:'b',name:'B'}))`),true);let saved=JSON.parse(memory.get('realmwright.browser.v1'));assert.equal(saved.schemaVersion,4);assert.deepEqual(saved.data.worlds.map(w=>w.name),['A','B'])});
 test('quota errors leave previous data and storage intact',async()=>{const {run,memory,localStorage}=setup();assert.equal(await run(`save(d=>d.worlds.push({id:'a',name:'A'}))`),true);let before=memory.get('realmwright.browser.v1');localStorage.setItem=()=>{throw Error('quota')};assert.equal(await run(`save(d=>d.worlds.push({id:'b',name:'B'}))`),false);assert.equal(memory.get('realmwright.browser.v1'),before);assert.equal(run('data.worlds.length'),1)});
 test('stale tabs cannot overwrite a newer saved snapshot',async()=>{const {run,memory}=setup();memory.set('realmwright.browser.v1',JSON.stringify({worlds:[{id:'z',name:'Newer'}],realms:[],regions:[],settlements:[]}));assert.equal(await run(`save(d=>d.worlds.push({id:'a',name:'A'}))`),false);assert.match(memory.get('realmwright.browser.v1'),/Newer/)});
 test('malformed and future-version stores remain untouched in recovery mode',async()=>{for(const raw of ['not json',JSON.stringify({schemaVersion:99,data:{}})]){const {run,memory,doc}=setup(raw);assert.equal(doc.body.dataset.readonly,'true');assert.equal(await run(`save(d=>d.worlds.push({id:'a',name:'A'}))`),false);assert.equal(memory.get('realmwright.browser.v1'),raw);assert.equal(run('recoveryRaw'),raw)}});
@@ -61,11 +61,11 @@ test('related buttons open records and return to the previous entry',async()=>{
  await click({relatedBack:''});assert.equal(run('detailTrail.at(-1).id'),'g');
  await click({relatedBack:''});assert.equal(run('detailTrail.at(-1).id'),'r');assert.equal(run('detailTrail.length'),1);
 });
-const newWorld=`({format:'realmwright-world',version:2,world:{id:'w',name:'A world'},realms:[{id:'r',worldId:'w',name:'Harbor'}],regions:[],settlements:[],characters:[{id:'c',worldId:'w',name:'Aster',type:'Explorer'}],factions:[{id:'f',worldId:'w',name:'The Cartographers'}],cultures:[{id:'u',worldId:'w',name:'Islander'}],languages:[{id:'l',worldId:'w',name:'Shore tongue'}],links:[{id:'link1',worldId:'w',fromKind:'characters',fromId:'c',toKind:'realms',toId:'r',label:'travels in'},{id:'link2',worldId:'w',fromKind:'characters',fromId:'c',toKind:'languages',toId:'l',label:'speaks'}]})`;
+const newWorld=`({format:'realmwright-world',version:3,locations:[],eras:[],events:[],maps:[],markers:[],world:{id:'w',name:'A world'},realms:[{id:'r',worldId:'w',name:'Harbor'}],regions:[],settlements:[],characters:[{id:'c',worldId:'w',name:'Aster',type:'Explorer'}],factions:[{id:'f',worldId:'w',name:'The Cartographers'}],cultures:[{id:'u',worldId:'w',name:'Islander'}],languages:[{id:'l',worldId:'w',name:'Shore tongue'}],links:[{id:'link1',worldId:'w',fromKind:'characters',fromId:'c',toKind:'realms',toId:'r',label:'travels in'},{id:'link2',worldId:'w',fromKind:'characters',fromId:'c',toKind:'languages',toId:'l',label:'speaks'}]})`;
 test('old schema 2 library migrates on save and retains its worlds',async()=>{
  const old=JSON.stringify({schemaVersion:2,data:{worlds:[{id:'w',name:'Old'}],realms:[],regions:[],settlements:[]}}),{run,memory}=setup(old);
  assert.equal(run(`data.worlds[0].name`),'Old');assert.equal(run(`data.characters.length`),0);assert.equal(await run(`save(d=>d.characters.push({id:'c',worldId:'w',name:'Aster'}))`),true);
- const stored=JSON.parse(memory.get('realmwright.browser.v1'));assert.equal(stored.schemaVersion,3);assert.equal(stored.data.worlds[0].name,'Old');assert.equal(stored.data.characters[0].name,'Aster');
+ const stored=JSON.parse(memory.get('realmwright.browser.v1'));assert.equal(stored.schemaVersion,4);assert.equal(stored.data.worlds[0].name,'Old');assert.equal(stored.data.characters[0].name,'Aster');
 });
 test('new world backups preserve all record types and links when copied',()=>{
  const {run}=setup();assert.equal(run(`validatePackage(${newWorld}).links.length`),2);
@@ -83,7 +83,7 @@ test('new entries expose links and names are escaped in connection markup',()=>{
  const html=run(`document.querySelector('#modalBody').innerHTML`);assert.match(html,/&lt;script&gt;/);assert.doesNotMatch(html,/<script>bad/);assert.match(html,/data-related="characters"/);
 });
 test('version 1 backups migrate while unsupported new versions remain rejected',()=>{
- const {run}=setup();assert.equal(run(`normalizePackage(${good}).version`),2);assert.equal(run(`normalizePackage(${good}).characters.length`),0);
+ const {run}=setup();assert.equal(run(`normalizePackage(${good}).version`),3);assert.equal(run(`normalizePackage(${good}).characters.length`),0);
  assert.throws(()=>run(`normalizePackage({format:'realmwright-world',version:99})`),/not a supported/);
 });
 test('connection editor saves and removes a two-way link without deleting either record',async()=>{
@@ -111,4 +111,41 @@ test('importing a conflicting world copies all new records and preserves links',
 test('whole library version 1 imports and extends existing entries',async()=>{
  const {run}=setup();run(`importPreview({format:'realmwright-library',version:1,data:{worlds:[{id:'w',name:'Old'}],realms:[],regions:[],settlements:[]}})`);
  await run(`document.querySelector('#confirmImport').onclick()`);assert.equal(run(`data.worlds[0].name`),'Old');assert.equal(run(`data.characters.length`),0);
+});
+const atlasWorld=`(()=>{let p=structuredClone(${newWorld});p.world.public=true;p.world.notes='WORLD_SECRET';p.world.description='Visible world';p.realms[0].public=true;p.realms[0].privateNotes='REALM_SECRET';p.realms[0].capitalId='hidden-town';p.characters[0].public=true;p.characters[0].notes='CHAR_SECRET';p.languages[0].public=false;p.settlements.push({id:'hidden-town',worldId:'w',name:'HIDDEN_TOWN',public:false});p.locations.push({id:'spot',worldId:'w',name:'Public place',public:true});p.events.push({id:'event',worldId:'w',name:'Public event',year:42,public:true,privateNotes:'EVENT_SECRET'});p.eras.push({id:'era',worldId:'w',name:'Hidden era',year:1,public:false});p.links[0].public=true;p.links[1].public=true;p.maps.push({id:'map',worldId:'w',name:'Map',image:'data:image/png;base64,YWJj',public:true});p.markers.push({id:'mark',worldId:'w',mapId:'map',name:'Spot',targetKind:'locations',targetId:'spot',x:.5,y:.25,public:true});return p})()`;
+test('player-safe export contains only opted-in data and no creator notes or dangling references',()=>{
+ const {run}=setup();run(`data=blank();addPackage(data,${atlasWorld});current='w'`);const result=JSON.parse(run(`JSON.stringify(playerSafePackage('w'))`));const text=JSON.stringify(result);
+ for(const secret of ['WORLD_SECRET','REALM_SECRET','CHAR_SECRET','EVENT_SECRET','HIDDEN_TOWN','hidden-town','Hidden era','Shore tongue'])assert.equal(text.includes(secret),false,secret);
+ assert.equal(result.events[0].name,'Public event');assert.equal(result.links.length,1);assert.equal(result.markers.length,1);assert.equal(result.realms[0].capitalId,undefined);
+ assert.equal(run(`validatePackage(playerSafePackage('w')).format`),'realmwright-world');
+});
+test('sharing requires an explicitly public world; unmarked map or marker remains private',()=>{
+ const {run}=setup();run(`data=blank();addPackage(data,${atlasWorld});current='w';data.worlds[0].public=false`);assert.throws(()=>run(`playerSafePackage('w')`),/Mark the world as public/);
+ run(`data.worlds[0].public=true;data.maps[0].public=false`);assert.equal(run(`playerSafePackage('w').markers.length`),0);assert.equal(run(`playerSafePackage('w').maps.length`),0);
+});
+test('map and marker backup duplication remaps all references and retains image',()=>{
+ const {run}=setup();assert.equal(run(`(()=>{let p=clonePackage(${atlasWorld});return p.markers[0].mapId===p.maps[0].id&&p.markers[0].targetId===p.locations[0].id&&p.maps[0].worldId===p.world.id&&p.maps[0].image==='data:image/png;base64,YWJj'})()`),true);
+ assert.throws(()=>run(`(()=>{let p=${atlasWorld};p.markers[0].targetId='missing';validatePackage(p)})()`),/marker/);
+ assert.throws(()=>run(`(()=>{let p=${atlasWorld};p.maps[0].image='data:image/svg+xml;base64,YWJj';validatePackage(p)})()`),/image/);
+});
+test('chronicle sorts dated records chronologically and undated records last',()=>{
+ const {run}=setup();run(`data=blank();addPackage(data,${atlasWorld});current='w';data.events.push({id:'old',worldId:'w',name:'Earliest event',year:-20},{id:'undated',worldId:'w',name:'No year'});`);
+ const html=run('renderChronicle()');assert.ok(html.indexOf('Earliest event')<html.indexOf('Hidden era'));assert.ok(html.indexOf('Hidden era')<html.indexOf('Public event'));assert.ok(html.indexOf('Public event')<html.indexOf('No year'));
+});
+test('schema 3 worlds upgrade without introducing public visibility',async()=>{
+ const old={schemaVersion:3,data:{worlds:[{id:'w',name:'Old'}],realms:[],regions:[],settlements:[],characters:[],factions:[],cultures:[],languages:[],links:[]}};const {run,memory}=setup(JSON.stringify(old));assert.equal(run('data.maps.length'),0);assert.equal(run('data.worlds[0].public'),undefined);assert.equal(await run(`save(d=>d.events.push({id:'e',worldId:'w',name:'A date',year:-5}))`),true);assert.equal(JSON.parse(memory.get('realmwright.browser.v1')).schemaVersion,4);
+});
+test('a conflicting backup imports a separate atlas and remaps its markers',async()=>{
+ const {run}=setup();assert.equal(await run(`save(d=>addPackage(d,${atlasWorld}))`),true);run(`importPreview(${atlasWorld})`);await run(`document.querySelector('#confirmImport').onclick()`);
+ assert.equal(run('data.maps.length'),2);assert.equal(run('data.markers.length'),2);assert.equal(run(`(()=>{const m=data.markers[1],map=data.maps.find(x=>x.id===m.mapId),place=data.locations.find(x=>x.id===m.targetId);return !!map&&!!place&&map.worldId===m.worldId&&place.worldId===m.worldId})()`),true);
+});
+test('player-safe export removes private connections even when their endpoints are public',()=>{
+ const {run}=setup();run(`data=blank();addPackage(data,${atlasWorld});current='w';data.links[0].public=false`);assert.equal(run(`playerSafePackage('w').links.length`),0);
+});
+test('chronicle events can connect to factions and are retained in backups',()=>{
+ const {run}=setup();run(`data=blank();addPackage(data,${atlasWorld});current='w';data.links.push({id:'event-link',worldId:'w',fromKind:'events',fromId:'event',toKind:'factions',toId:'f',label:'involved',public:false})`);
+ assert.equal(run(`linksFor('events','event')[0].toId`),'f');assert.equal(run(`validatePackage(packageWorld('w')).events.length`),1);assert.equal(run(`packageWorld('w').links.length`),3);
+});
+test('version 2 worlds upgrade without marking any data public',()=>{
+ const {run}=setup();assert.equal(run(`(()=>{let p=structuredClone(${newWorld});p.version=2;delete p.maps;delete p.markers;delete p.locations;delete p.eras;delete p.events;let n=normalizePackage(p);return n.version===3&&n.world.public===undefined&&n.maps.length===0&&n.characters[0].name==='Aster'})()`),true);
 });

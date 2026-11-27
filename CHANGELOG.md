@@ -1,5 +1,11 @@
 # Changelog
 
+## Atlas, chronicle and player-safe export
+
+- Added imported maps, pan and zoom, linked location and settlement markers, and image-inclusive backups.
+- Added eras and events ordered by optional integer year, with connections to existing records.
+- Added opt-in player-safe JSON export with private notes excluded and references filtered.
+
 ## Worldbuilding records
 
 - Added flexible characters, factions, cultures and languages, with bidirectional connections between records and places.
