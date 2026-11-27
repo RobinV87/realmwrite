@@ -1,5 +1,10 @@
 # Changelog
 
+## Worldbuilding records
+
+- Added flexible characters, factions, cultures and languages, with bidirectional connections between records and places.
+- Added version 3 local storage and version 2 backups, retaining imports from older versions.
+
 ## Connected world
 
 - Added realm overviews with linked capitals, associated regions, settlements and latest saved changes.
